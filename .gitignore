@@ -1,4 +1,3 @@
 # clasp files hold your Apps Script project ID and login token
-.clasp.json
-.clasprc.json
+.clasp*.json
 node_modules/

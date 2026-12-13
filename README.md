@@ -48,9 +48,11 @@ then says what was left out, and the weekly report counts it as partial.
    - **By hand:** [script.google.com](https://script.google.com) → **New project**. Paste `Code.gs` over the
      editor's `Code.gs`. Then Project Settings (gear icon) → tick **Show "appsscript.json" manifest file in
      editor**, and paste `appsscript.json` over it.
-3. Project Settings (gear icon) → set **Time zone** to yours. The weekly report and the times shown use it.
-4. At the top of `Code.gs`, set `YAHOO` to your Yahoo address. Save.
-5. Choose **install** in the function menu → **Run** → review and allow the permissions.
+3. Project Settings (gear icon):
+   - set **Time zone** to yours. The weekly report and the times shown use it.
+   - under **Script properties** → **Add script property**: Property `YAHOO`, Value your Yahoo address →
+     **Save script properties**. It lives here, not in the code, so updates never touch it.
+4. Choose **install** in the function menu → **Run** → review and allow the permissions.
 
 That's it. It runs every 10 minutes, and emails you a report every Monday around 9:00.
 
@@ -80,6 +82,30 @@ that reads mail needs a public Google Workspace Marketplace listing and Google's
 - **Delivery:** a backup copy can arrive twice, but never silently goes missing. An email is labelled only
   after Gmail accepted its copy.
 - **Stop:** run `uninstall`. **Start over** (only after deleting the labels): run `startOver`, then `install`.
+
+## Updating
+
+Your copy never changes by itself, on purpose: this script can read your whole mailbox, so it should only run
+code you chose to install. Your Yahoo address, labels, start date and schedule are kept outside the code, so
+an update never touches them.
+
+**Pull the latest from GitHub with clasp.** One time: turn on **Google Apps Script API** at
+[script.google.com/home/usersettings](https://script.google.com/home/usersettings), then:
+```
+git clone https://github.com/sandeepyadav1478/BccEcho && cd BccEcho
+npx @google/clasp@3.4.1 login
+echo '{"scriptId":"YOUR_SCRIPT_ID","rootDir":"."}' > .clasp.json
+```
+Your script ID is in Project Settings → **IDs**. (If you installed with clasp, skip the last line.)
+
+Every update after that:
+```
+git pull && npx @google/clasp@3.4.1 push --force
+```
+
+**No computer?** Open the template and copy its `Code.gs` over yours.
+
+If an update changes `appsscript.json` (new permissions), run `install` once to approve them.
 
 ## Permissions
 

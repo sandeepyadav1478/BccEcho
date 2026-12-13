@@ -3,15 +3,13 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const assert = require('node:assert/strict');
 
-const SHIPPED = fs.readFileSync(`${__dirname}/Code.gs`, 'utf8');
+const CODE = fs.readFileSync(`${__dirname}/Code.gs`, 'utf8');
 const YAHOO = 'backup.owner@yahoo.com';
 const ME = 'me@gmail.com';
-const CODE = SHIPPED.replace(/^const YAHOO = '';/m, `const YAHOO = '${YAHOO}';`);
-assert.notEqual(CODE, SHIPPED, "Code.gs must ship with YAHOO = '' so no one copies mail to a stranger's address");
 
-function setup(mail = [], code = CODE) {
+function setup(mail = [], yahoo = YAHOO) {   // yahoo: the YAHOO script property (null = not set)
   const s = {
-    msgs: [], labels: {}, hidden: {}, props: {}, triggers: [], sent: [], reports: [],
+    msgs: [], labels: {}, hidden: {}, props: yahoo ? {YAHOO: yahoo} : {}, triggers: [], sent: [], reports: [],
     quota: 100, quotaLies: false, autoFwd: {enabled: false}, filters: [], nextId: 1, sizeLimit: 25 * 1024 * 1024,
     sizeError: 'Limit Exceeded: Email Total Attachments Size.',
   };
@@ -114,8 +112,10 @@ function setup(mail = [], code = CODE) {
       Settings: {getAutoForwarding: () => s.autoFwd, Filters: {list: () => ({filter: s.filters})}},
     }},
   });
-  vm.runInContext(code, ctx);
-  return {s, ctx, add, done: m => m.labels.has(s.props.done), failed: m => m.labels.has(s.props.failed)};
+  vm.runInContext(CODE, ctx);
+  const t = {s, ctx, add, done: m => m.labels.has(s.props.done), failed: m => m.labels.has(s.props.failed)};
+  t.reload = () => vm.runInContext(CODE, t.ctx = vm.createContext({...ctx}));   // a new run, as Google starts each one
+  return t;
 }
 
 const tests = {
@@ -320,10 +320,33 @@ const tests = {
     assert.equal(Object.keys(t.s.labels).length, 2);
     assert.equal(t.s.triggers.length, 2);
   },
-  'as shipped (no Yahoo address set) install refuses and sends nothing'() {
-    const t = setup([{subject: 'a'}], SHIPPED);
-    assert.throws(() => t.ctx.install(), /Set YAHOO at the top of Code\.gs/);
+  'without a YAHOO script property install refuses and sends nothing'() {
+    const t = setup([{subject: 'a'}], null);
+    assert.throws(() => t.ctx.install(), /Script properties → Add script property/);
     assert.equal(t.s.sent.length + t.s.triggers.length, 0);
+    assert.throws(() => setup([], 'not an address').ctx.install(), /is not an email address/);
+    assert.throws(() => setup([], ME.toUpperCase()).ctx.install(), /different address from this Gmail/);
+  },
+  'if the YAHOO property is removed later: nothing sent or marked failed, the report says why'() {
+    const t = setup([{subject: 'a'}]);
+    t.ctx.install();
+    delete t.s.props.YAHOO;
+    t.add({subject: 'b'});
+    t.reload();
+    for (let i = 0; i < 4; i++) assert.throws(() => t.ctx.backup(), /Add your Yahoo address/);
+    assert.equal(t.s.sent.length, 1);
+    const b = t.s.msgs.find(m => m.subject === 'b');
+    assert.ok(!t.failed(b) && !t.s.props[`try_${b.id}`]);
+    t.ctx.report();
+    assert.match(t.s.reports[0].subject, /PROBLEM/);
+    assert.match(t.s.reports[0].body, /Add your Yahoo address/);
+    assert.match(t.ctx.onHomepage().texts.join('\n'), /not set/);
+  },
+  'startOver forgets the state but keeps the Yahoo address'() {
+    const t = setup([{subject: 'a'}]);
+    t.ctx.install();
+    t.ctx.startOver();
+    assert.deepEqual({...t.s.props}, {YAHOO});
   },
   'add-on home panel shows status with the Yahoo address masked'() {
     const t = setup([{subject: 'a'}]);

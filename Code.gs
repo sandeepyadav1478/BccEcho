@@ -15,8 +15,14 @@
  * The worst case is a duplicate copy in Yahoo, never a silent gap.
  */
 
-// ---- settings: check these before running install() ----
-const YAHOO = '';          // your Yahoo address, e.g. 'name@yahoo.com'
+// ---- settings ----
+// Your Yahoo address is kept in Project Settings → Script properties, not here, so updating this file never touches it.
+const YAHOO = PropertiesService.getScriptProperties().getProperty('YAHOO') || '';
+const yahooProblem = me =>
+  !YAHOO ? 'Add your Yahoo address: Project Settings (gear icon) → Script properties → Add script property. ' +
+    'Property: YAHOO, Value: your Yahoo address. Save, then run install.' :
+  !/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(YAHOO) ? `The YAHOO script property "${YAHOO}" is not an email address` :
+  YAHOO.toLowerCase() === String(me).toLowerCase() ? 'YAHOO must be a different address from this Gmail' : null;
 const BACKFILL_DAYS = 0;   // also back up mail from this many days before install; each email uses 1 of ~100 daily sends
 const TAG = '[Gmail backup] ';
 const DONE_LABEL = 'yahoo-backup';
@@ -37,8 +43,7 @@ const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', 
 /** Run once by hand. Safe to run again: it never moves the start date forward or recreates labels. */
 function install() {
   const me = Session.getEffectiveUser().getEmail();
-  if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(YAHOO)) throw new Error(`Set YAHOO at the top of Code.gs to your Yahoo address (now "${YAHOO}")`);
-  if (YAHOO.toLowerCase() === me.toLowerCase()) throw new Error('YAHOO must be a different address from this Gmail');
+  if (yahooProblem(me)) throw new Error(yahooProblem(me));
   const fwd = forwardingToYahoo();
   if (fwd) throw new Error(`Turn off Gmail's own forwarding first (${fwd}), or every email reaches Yahoo twice`);
 
@@ -69,6 +74,7 @@ function uninstall() {
 function startOver() {
   uninstall();
   props.deleteAllProperties();
+  if (YAHOO) props.setProperty('YAHOO', YAHOO);   // that's a setting, not state
 }
 
 /** Returns false when another run holds the lock. Add-on clicks pass a short budget: Google cuts them off at 30 s. */
@@ -86,6 +92,7 @@ function backup(budgetMs = TIME_BUDGET_MS) {
 /** Settings plus current label names; throws when not installed or a label was deleted. */
 function ready() {
   const p = props.getProperties();
+  if (yahooProblem(p.me)) throw new Error(yahooProblem(p.me));   // never send to, or mark failed for, a bad address
   if (!p.done) throw new Error('Not set up yet: run install() first.');
   p.doneName = labelName(p.done);
   p.failedName = labelName(p.failed);
@@ -200,6 +207,7 @@ function report() {
       `Last run: ${p.last_run || 'never'}`,
     ];
     const problems = [];
+    if (yahooProblem(p.me)) problems.push(yahooProblem(p.me));
     if (Number(p.stat_failed) || Number(p.stat_bounced) || Number(p.stat_partial)) {
       problems.push('Some emails were not fully backed up; details below.');
     }
@@ -271,7 +279,7 @@ function statusCard() {
     waiting = `⚠ ${e.message}`;
   }
   return card('Yahoo backup', [
-    ['Backing up to', mask(YAHOO)],
+    ['Backing up to', YAHOO ? mask(YAHOO) : 'not set'],
     ['Status', running ? '✅ Running every 10 minutes' : '⛔ Stopped (run install to start)'],
     ['Last run', p.last_run ? when(p.last_run) : 'never'],
     ['Waiting to be backed up', waiting],
