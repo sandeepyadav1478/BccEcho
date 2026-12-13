@@ -32,6 +32,8 @@ const MAX_ATTEMPTS = 3;                  // failing 3 runs in a row (30 min) is 
 const RESERVE = 1;                       // daily sends kept back for the weekly report
 const TIME_BUDGET_MS = 4.5 * 60 * 1000;  // Google stops a run at 6 min; stop early so no send is cut off half-way
 const MAX_ATTACH = 25 * 1024 * 1024;     // Apps Script's documented cap on attachments per email
+const MAX_GLITCHES = 6;                  // 6 runs = 1 hour of temporary Google errors before you're told
+const TEMPORARY = /server error|service error|service unavailable|try again|timed? ?out|backend error|internal error|rate limit|too many simultaneous|empty response|address unavailable/i;
 const LABEL_GONE = `The "${DONE_LABEL}" or "${FAILED_LABEL}" label was deleted. Backup stopped so it doesn't ` +
   're-send every email. To start over on purpose: run startOver(), then install().';
 
@@ -77,8 +79,23 @@ function startOver() {
   if (YAHOO) props.setProperty('YAHOO', YAHOO);   // that's a setting, not state
 }
 
+/**
+ * The 10-minute trigger. A temporary Google error is simply retried by the next run, so it's only logged;
+ * Google's failure email is kept for errors that need you, or that keep coming for MAX_GLITCHES runs in a row.
+ */
+function backup() {   // Google passes the trigger an event object, so the time budget is set here, not taken from it
+  try {
+    if (runLocked(TIME_BUDGET_MS)) props.deleteProperty('glitches');
+  } catch (e) {
+    const n = Number(props.getProperty('glitches') || 0) + 1;
+    if (!TEMPORARY.test(e.message) || n >= MAX_GLITCHES) throw e;
+    props.setProperty('glitches', String(n));
+    console.warn(`Temporary Google error (${n} in a row), the next run retries: ${e.message}`);
+  }
+}
+
 /** Returns false when another run holds the lock. Add-on clicks pass a short budget: Google cuts them off at 30 s. */
-function backup(budgetMs = TIME_BUDGET_MS) {
+function runLocked(budgetMs) {
   const lock = LockService.getScriptLock();
   if (!lock.tryLock(0)) return false;   // the previous run is still going
   try {
@@ -247,7 +264,7 @@ function onGmailMessage(e) {
 }
 
 function onBackupNow() {
-  const ran = backup(ADDON_BUDGET_MS);
+  const ran = runLocked(ADDON_BUDGET_MS);   // a click shows any error at once, so no quiet retry here
   return respond(ran ? 'Backup run finished' : 'A backup is already running; try again in a minute', statusCard());
 }
 

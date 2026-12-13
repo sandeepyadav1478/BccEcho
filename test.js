@@ -39,10 +39,9 @@ function setup(mail = [], yahoo = YAHOO) {   // yahoo: the YAHOO script property
     return b;
   };
   const ctx = vm.createContext({
-    console: {error() {}, log: console.log},
+    console: {error() {}, log: console.log, warn: m => (s.warnings = s.warnings || []).push(m)},
     PropertiesService: {getScriptProperties: () => store},
-    LockService: {getScriptLock: () => ({tryLock: () => !s.locked, releaseLock() {}})},
-    Session: {getEffectiveUser: () => ({getEmail: () => ME}), getScriptTimeZone: () => 'Asia/Kolkata'},
+    LockService: {getScriptLock: () => ({tryLock: () => !s.locked, releaseLock() {}})},    Session: {getEffectiveUser: () => ({getEmail: () => ME}), getScriptTimeZone: () => 'Asia/Kolkata'},
     CardService: new Proxy({}, {get: () => (...a) => { a.forEach(x => typeof x === 'string' && sink.push(x)); return node(); }}),
     ScriptApp: {
       WeekDay: {MONDAY: 'MONDAY'}, newTrigger: builder, getProjectTriggers: () => [...s.triggers],
@@ -96,6 +95,7 @@ function setup(mail = [], yahoo = YAHOO) {   // yahoo: the YAHOO script property
             internalDate: m.old ? '1000' : String(Date.now())};
         },
         list: (_, {q, pageToken, includeSpamTrash}) => {   // 2 per page, newest first, to exercise paging
+          if (s.listError) throw new Error(s.listError);
           const without = [...q.matchAll(/-label:(\S+)/g)].map(x => labelId(x[1]));
           const bounces = q.includes('from:mailer-daemon "');
           const has = token => q.includes(token);    // honour only the exclusions the script actually asks for
@@ -398,6 +398,31 @@ const tests = {
     t.ctx.run = b => { budget = b; };
     assert.match(t.ctx.onBackupNow().texts.join(' '), /Backup run finished/);
     assert.equal(budget, 20000);
+  },
+  'a trigger run keeps the 4.5-minute budget although Google passes it an event object'() {
+    const t = setup();
+    t.ctx.install();
+    let budget;
+    t.ctx.run = b => { budget = b; };
+    t.ctx.backup({authMode: 'FULL', triggerUid: '123'});
+    assert.equal(budget, 4.5 * 60 * 1000);
+  },
+  'temporary Google errors are retried quietly; an hour of them, or any other error, still alerts'() {
+    const t = setup([{subject: 'a'}]);
+    t.ctx.install();
+    t.add({subject: 'b'});
+    t.s.listError = "We're sorry, a server error occurred. Please wait a bit and try again.";
+    for (let i = 1; i <= 5; i++) t.ctx.backup();                 // no error reaches Google, so no failure email
+    assert.equal(t.s.props.glitches, '5');
+    assert.match(t.s.warnings[4], /Temporary Google error \(5 in a row\)/);   // still visible in the Executions log
+    assert.throws(() => t.ctx.backup(), /server error/);         // 6th in a row: 1 hour, something is really wrong
+    t.s.listError = null;
+    t.ctx.backup();
+    assert.ok(!('glitches' in t.s.props) && t.done(t.s.msgs.find(m => m.subject === 'b')));
+    t.s.listError = 'Authorization is required to perform that action.';
+    assert.throws(() => t.ctx.backup(), /Authorization/);        // needs you: reported at once
+    assert.ok(!('glitches' in t.s.props));
+    assert.throws(() => t.ctx.onBackupNow(), /Authorization/);   // a click shows errors directly
   },
   'report flags a backup that has stopped running'() {
     const t = setup();

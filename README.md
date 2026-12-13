@@ -81,6 +81,9 @@ that reads mail needs a public Google Workspace Marketplace listing and Google's
 - **Your Sent folder:** the copies would clutter Sent, so they are moved to Trash.
 - **Delivery:** a backup copy can arrive twice, but never silently goes missing. An email is labelled only
   after Gmail accepted its copy.
+- **Google hiccups:** a temporary Google error ("server error, try again") is retried by the next run without
+  emailing you. Google's failure email only comes if it lasts an hour, or right away for errors that need you,
+  like a deleted label or a missing permission.
 - **Stop:** run `uninstall`. **Start over** (only after deleting the labels): run `startOver`, then `install`.
 
 ## Updating
