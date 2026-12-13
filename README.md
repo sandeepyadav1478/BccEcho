@@ -29,12 +29,28 @@ then says what was left out, and the weekly report counts it as partial.
 
 1. **Turn off Gmail's own forwarding to Yahoo** (Settings → Forwarding and POP/IMAP), and any filter that
    forwards to Yahoo. `install` refuses to start while forwarding is on, or every email would arrive twice.
-2. Go to [script.google.com](https://script.google.com) → **New project**.
-3. Paste `Code.gs` over the editor's `Code.gs`.
-4. Project Settings (gear icon) → tick **Show "appsscript.json" manifest file in editor**. Paste
-   `appsscript.json` over it, and change `timeZone` to yours. The weekly report and the times shown use it.
-5. At the top of `Code.gs`, set `YAHOO` to your Yahoo address. Save.
-6. Choose **install** in the function menu → **Run** → review and allow the permissions.
+2. Get the code into your Google account. Pick one:
+   - **One click (easiest):** open the
+     [BccEcho template](https://script.google.com/d/1BNXS5DQz4bAetixRYiBvQDNmOnpxM4JdyrIfEVueiepWIvdg9qMR6TyR/edit),
+     click **Overview** (ⓘ in the left bar), then **Make a copy** (top right). Open your copy.
+   - **From this repo, with [clasp](https://github.com/google/clasp)** (Google's command-line tool for Apps
+     Script). First turn on the Apps Script API at
+     [script.google.com/home/usersettings](https://script.google.com/home/usersettings), then:
+     ```
+     npm install -g @google/clasp
+     clasp login
+     git clone https://github.com/sandeepyadav1478/BccEcho && cd BccEcho
+     clasp create --type standalone --title BccEcho
+     git checkout -- appsscript.json   # clasp create can replace it with a blank one
+     clasp push --force
+     ```
+     Then open the new BccEcho project at [script.google.com](https://script.google.com).
+   - **By hand:** [script.google.com](https://script.google.com) → **New project**. Paste `Code.gs` over the
+     editor's `Code.gs`. Then Project Settings (gear icon) → tick **Show "appsscript.json" manifest file in
+     editor**, and paste `appsscript.json` over it.
+3. Project Settings (gear icon) → set **Time zone** to yours. The weekly report and the times shown use it.
+4. At the top of `Code.gs`, set `YAHOO` to your Yahoo address. Save.
+5. Choose **install** in the function menu → **Run** → review and allow the permissions.
 
 That's it. It runs every 10 minutes, and emails you a report every Monday around 9:00.
 
